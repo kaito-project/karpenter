@@ -18,7 +18,6 @@ package operator
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/pprof"
@@ -36,7 +35,6 @@ import (
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
-	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -206,7 +204,8 @@ func NewOperator(o ...option.Function[Options]) (context.Context, *Operator) {
 		return lo.Ternary(mgr.GetCache().WaitForCacheSync(req.Context()), nil, fmt.Errorf("failed to sync caches"))
 	}))
 	lo.Must0(mgr.AddReadyzCheck("crd", func(_ *http.Request) error {
-		objects := []client.Object{&v1.NodePool{}, &v1.NodeClaim{}}
+		// objects := []client.Object{&v1.NodePool{}, &v1.NodeClaim{}}
+		objects := []client.Object{&v1.NodeClaim{}}
 		for _, obj := range objects {
 			gvk, err := apiutil.GVKForObject(obj, scheme.Scheme)
 			if err != nil {
@@ -260,35 +259,35 @@ func setupIndexers(ctx context.Context, mgr manager.Manager) {
 	}), "failed to setup volumeattachment indexer")
 
 	// If the CRD does not exist, we should fail open when setting up indexers. This ensures controllers that aren't reliant on those CRDs may continue to function
-	handleCRDIndexerError := func(err error, msg string) {
-		noKindMatchError := &meta.NoKindMatchError{}
-		if errors.As(err, &noKindMatchError) {
-			log.FromContext(ctx).Error(err, msg)
-		} else if err != nil {
-			// lo.Must0 also does a panic
-			panic(fmt.Sprintf("%s, %s", err, msg))
-		}
-	}
-	handleCRDIndexerError(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodeClaim{}, "status.providerID", func(o client.Object) []string {
+	// handleCRDIndexerError := func(err error, msg string) {
+	// 	noKindMatchError := &meta.NoKindMatchError{}
+	// 	if errors.As(err, &noKindMatchError) {
+	// 		log.FromContext(ctx).Error(err, msg)
+	// 	} else if err != nil {
+	// 		// lo.Must0 also does a panic
+	// 		panic(fmt.Sprintf("%s, %s", err, msg))
+	// 	}
+	// }
+	lo.Must0(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodeClaim{}, "status.providerID", func(o client.Object) []string {
 		return []string{o.(*v1.NodeClaim).Status.ProviderID}
 	}), "failed to setup nodeclaim provider id indexer")
-	handleCRDIndexerError(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodeClaim{}, "spec.nodeClassRef.group", func(o client.Object) []string {
+	lo.Must0(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodeClaim{}, "spec.nodeClassRef.group", func(o client.Object) []string {
 		return []string{o.(*v1.NodeClaim).Spec.NodeClassRef.Group}
 	}), "failed to setup nodeclaim nodeclassref apiversion indexer")
-	handleCRDIndexerError(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodeClaim{}, "spec.nodeClassRef.kind", func(o client.Object) []string {
+	lo.Must0(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodeClaim{}, "spec.nodeClassRef.kind", func(o client.Object) []string {
 		return []string{o.(*v1.NodeClaim).Spec.NodeClassRef.Kind}
 	}), "failed to setup nodeclaim nodeclassref kind indexer")
-	handleCRDIndexerError(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodeClaim{}, "spec.nodeClassRef.name", func(o client.Object) []string {
+	lo.Must0(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodeClaim{}, "spec.nodeClassRef.name", func(o client.Object) []string {
 		return []string{o.(*v1.NodeClaim).Spec.NodeClassRef.Name}
 	}), "failed to setup nodeclaim nodeclassref name indexer")
 
-	handleCRDIndexerError(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodePool{}, "spec.template.spec.nodeClassRef.group", func(o client.Object) []string {
-		return []string{o.(*v1.NodePool).Spec.Template.Spec.NodeClassRef.Group}
-	}), "failed to setup nodepool nodeclassref apiversion indexer")
-	handleCRDIndexerError(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodePool{}, "spec.template.spec.nodeClassRef.kind", func(o client.Object) []string {
-		return []string{o.(*v1.NodePool).Spec.Template.Spec.NodeClassRef.Kind}
-	}), "failed to setup nodepool nodeclassref kind indexer")
-	handleCRDIndexerError(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodePool{}, "spec.template.spec.nodeClassRef.name", func(o client.Object) []string {
-		return []string{o.(*v1.NodePool).Spec.Template.Spec.NodeClassRef.Name}
-	}), "failed to setup nodepool nodeclassref name indexer")
+	// handleCRDIndexerError(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodePool{}, "spec.template.spec.nodeClassRef.group", func(o client.Object) []string {
+	// 	return []string{o.(*v1.NodePool).Spec.Template.Spec.NodeClassRef.Group}
+	// }), "failed to setup nodepool nodeclassref apiversion indexer")
+	// handleCRDIndexerError(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodePool{}, "spec.template.spec.nodeClassRef.kind", func(o client.Object) []string {
+	// 	return []string{o.(*v1.NodePool).Spec.Template.Spec.NodeClassRef.Kind}
+	// }), "failed to setup nodepool nodeclassref kind indexer")
+	// handleCRDIndexerError(mgr.GetFieldIndexer().IndexField(ctx, &v1.NodePool{}, "spec.template.spec.nodeClassRef.name", func(o client.Object) []string {
+	// 	return []string{o.(*v1.NodePool).Spec.Template.Spec.NodeClassRef.Name}
+	// }), "failed to setup nodepool nodeclassref name indexer")
 }
